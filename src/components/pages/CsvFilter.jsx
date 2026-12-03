@@ -2,9 +2,15 @@ import { useMemo, useState } from 'react';
 import Papa from 'papaparse';
 import FileUpload from '../common/FileUpload';
 import FilterBar from '../common/FilterBar';
+import DateRangeFilter from '../common/DateRangeFilter';
 import DataTable from '../common/DataTable';
 import { PAGE_SIZE, MAX_BYTES } from '../../constants/csvFilter';
-import { isCsvFile, matchFilter } from '../../utils/csv';
+import {
+  isCsvFile,
+  matchFilter,
+  findDateColumn,
+  inDateRange
+} from '../../utils/csv';
 
 export default function CsvFilter() {
   const [columns, setColumns] = useState([]);
@@ -12,10 +18,18 @@ export default function CsvFilter() {
   const [filters, setFilters] = useState([]);
   const [page, setPage] = useState(1);
   const [error, setError] = useState('');
+  const [dateColumn, setDateColumn] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
 
   const filteredRows = useMemo(
-    () => rows.filter(row => filters.every(f => matchFilter(row, f))),
-    [rows, filters]
+    () =>
+      rows.filter(
+        row =>
+          filters.every(f => matchFilter(row, f)) &&
+          inDateRange(row, dateColumn, dateFrom, dateTo)
+      ),
+    [rows, filters, dateColumn, dateFrom, dateTo]
   );
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
@@ -24,6 +38,12 @@ export default function CsvFilter() {
     (currentPage - 1) * PAGE_SIZE,
     currentPage * PAGE_SIZE
   );
+
+  function resetDateRange(nextColumns = []) {
+    setDateColumn(findDateColumn(nextColumns));
+    setDateFrom('');
+    setDateTo('');
+  }
 
   function handleFile(file) {
     setError('');
@@ -47,6 +67,7 @@ export default function CsvFilter() {
           setColumns([]);
           setRows([]);
           setFilters([]);
+          resetDateRange();
           setPage(1);
           return;
         }
@@ -59,6 +80,7 @@ export default function CsvFilter() {
           setColumns([]);
           setRows([]);
           setFilters([]);
+          resetDateRange();
           setPage(1);
           return;
         }
@@ -66,6 +88,7 @@ export default function CsvFilter() {
         setColumns(headers);
         setRows(data);
         setFilters([]);
+        resetDateRange(headers);
         setPage(1);
       },
       error(err) {
@@ -73,6 +96,7 @@ export default function CsvFilter() {
         setColumns([]);
         setRows([]);
         setFilters([]);
+        resetDateRange();
         setPage(1);
       }
     });
@@ -106,6 +130,18 @@ export default function CsvFilter() {
     setPage(1);
   }
 
+  function changeDateRange({ from, to }) {
+    setDateFrom(from);
+    setDateTo(to);
+    setPage(1);
+  }
+
+  function clearDateRange() {
+    setDateFrom('');
+    setDateTo('');
+    setPage(1);
+  }
+
   return (
     <div className="app">
       <header>
@@ -115,6 +151,14 @@ export default function CsvFilter() {
 
       <FileUpload onFile={handleFile} />
       {error && <p className="error">{error}</p>}
+
+      <DateRangeFilter
+        visible={Boolean(dateColumn)}
+        from={dateFrom}
+        to={dateTo}
+        onRangeChange={changeDateRange}
+        onClear={clearDateRange}
+      />
 
       <FilterBar
         columns={columns}
